@@ -51,7 +51,7 @@ if __name__ == "__main__":
         raw_data_channel = np.load(f"{filepath}raw_data_filtered_channel_{i}.npy")
         raw_data.append(raw_data_channel)
     raw_data = np.array(raw_data)
-    raw_data /= 1e3 # shift from mV to V
+    # raw_data /= 1e3 # shift from mV to V
 
     for i in tqdm(range(num_channels), desc="Calculating Spike Amplitudes"):
         curr_channel = raw_data[i, :]
@@ -71,4 +71,4 @@ if __name__ == "__main__":
         spik_amplitude = (median_peak - median_trough) / 2
 
         with open("Neuropixel_Spike_Amplitudes.txt", "a") as f:
-            f.write(f"Channel {i}: Spike Amplitude = {spik_amplitude:.2f}\n")
+            f.write(f"Channel {i}: Spike Amplitude = {spik_amplitude:.6f}\n")

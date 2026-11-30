@@ -108,7 +108,7 @@ def leaky_integrate_neuron(U, time_step=1e-3, I=0, R=5, Urest=0, tau=5e-3):
     U += (time_step/tau)*(-(U) + I*R) - Urest
     return U
 
-def lif_neuron(filtered_signal, time_step=1e-3, uth=0.8, lif_tau=5e-3):
+def lif_neuron(filtered_signal, time_step=1e-3, R=5, uth=0.8, lif_tau=5e-3):
     U_trace = []
     spike_rec = []
     u = 0
@@ -116,7 +116,7 @@ def lif_neuron(filtered_signal, time_step=1e-3, uth=0.8, lif_tau=5e-3):
     time_lif = np.linspace(0, filtered_signal.shape[0], filtered_signal.shape[0], dtype=float)
     for step in range(filtered_signal.shape[0]):
         U_trace.append(u)
-        u = leaky_integrate_neuron(u, time_step=time_step, I=filtered_signal[step], Urest=urest, tau=lif_tau)  # solve next step of U
+        u = leaky_integrate_neuron(u, time_step=time_step, I=filtered_signal[step], R=R, Urest=urest, tau=lif_tau)  # solve next step of U
         if u >= uth:
             urest = uth
             spike_rec.append(float(1))
@@ -279,6 +279,7 @@ def dv_to_lif_spike_gen(
     lif_threshold,
     sampling_interval=1/24000,
     lif_tau=1/24000,
+    R=5,
     reset_mechanism="none"
 ):
     length_of_signal = signal.shape[0]
@@ -296,7 +297,7 @@ def dv_to_lif_spike_gen(
 
         dv = signal[i] - last_reset_voltage
 
-        u = leaky_integrate_neuron(u, time_step=sampling_interval, I=dv, Urest=u_rest, tau=lif_tau)
+        u = leaky_integrate_neuron(u, time_step=sampling_interval, I=dv, R=R, Urest=u_rest, tau=lif_tau)
 
         if u >= lif_threshold:
             # u_rest = 0 # not resetting seems to work the best

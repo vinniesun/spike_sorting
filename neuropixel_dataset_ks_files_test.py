@@ -29,27 +29,37 @@ if __name__ == "__main__":
     pc_features = np.load(f"{filepath}/pc_features.npy")    # principle component features, shape (3092428, 3, 32)
     pc_features_ind = np.load(f"{filepath}/pc_feature_ind.npy") # shape (364, 32)
     template_ind = np.load(f"{filepath}/templates_ind.npy") # shape (384, 386)
+    templates = np.load(f"{filepath}/templates.npy") # shape (384, 386)
+    print(f"templates.npy has shape: {templates.shape}, spike_templates has shape: {spike_templates.shape}")
+    print(spike_templates[0])
+    ptp = np.ptp(templates, axis=1)
+    print(ptp.shape)
+    top_cols = np.argsort(ptp, axis=1)[:, -5:][:, ::-1]
+    print(top_cols.shape)
+    print(top_cols[1])
+    raw_channel_idx = channel_map[top_cols[1]]
+    print(raw_channel_idx)
 
     threshold = 4 # Signal must exceed 4 × channel noise
 
-    raw_data = []
-    for i in range(384):
-        raw_data_channel = np.load(f"{raw_filepath}raw_data_filtered_channel_{i}.npy")
-        raw_data.append(raw_data_channel)
-    raw_data = np.array(raw_data)
+    # raw_data = []
+    # for i in range(384):
+    #     raw_data_channel = np.load(f"{raw_filepath}raw_data_filtered_channel_{i}.npy")
+    #     raw_data.append(raw_data_channel)
+    # raw_data = np.array(raw_data)
 
-    sample = int(spike_times[0])
+    # sample = int(spike_times[0])
 
-    waveform = raw_data[:, sample-20:sample+20]
+    # waveform = raw_data[:, sample-20:sample+20]
 
-    noise_segment = raw_data[:, :30*30000] # shape (384)
-    baseline = np.median(noise_segment, axis=1) # shape (384)
-    mad = np.median(np.abs(noise_segment - baseline[:, np.newaxis]), axis=1) # shape (384)
-    noise_sd = 1.4826 * mad # shape (384)
+    # noise_segment = raw_data[:, :30*30000] # shape (384)
+    # baseline = np.median(noise_segment, axis=1) # shape (384)
+    # mad = np.median(np.abs(noise_segment - baseline[:, np.newaxis]), axis=1) # shape (384)
+    # noise_sd = 1.4826 * mad # shape (384)
 
-    trough_amplitude = baseline - waveform.min(axis=1) # shape (384)
-    visible = (noise_sd > 0) & (trough_amplitude > threshold * noise_sd)
-    print(noise_sd.shape, mad.shape, noise_segment.shape, baseline.shape, trough_amplitude.shape, visible.shape)
+    # trough_amplitude = baseline - waveform.min(axis=1) # shape (384)
+    # visible = (noise_sd > 0) & (trough_amplitude > threshold * noise_sd)
+    # print(noise_sd.shape, mad.shape, noise_segment.shape, baseline.shape, trough_amplitude.shape, visible.shape)
 
     # # Gather all of the good cluster id
     # good_cluster_id = []
