@@ -87,9 +87,12 @@ if __name__ == "__main__":
     #
     # Then we can run this code
     ############
-    filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
-    filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/ks"
-    raw_filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
+    # filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/ks"
+    # raw_filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    filename = "AL031_2020-01-16_bank1_NatIm_g0_t0.imec0.ap.bin"
+    filepath = "./Neuropixel/AL031_2020-01-16/ks4"
+    raw_filepath = "./Neuropixel/AL031_2020-01-16/"
 
     spike_times = np.load(f"{filepath}/spike_times.npy")        # shape (3092428)
     channel_map = np.load(f"{filepath}/channel_map.npy")        # shape (384)
@@ -97,6 +100,11 @@ if __name__ == "__main__":
     spike_templates = np.load(f"{filepath}/spike_templates.npy")# original assignment before manual curation. shape (3092428)
     templates = np.load(f"{filepath}/templates.npy") # shape (384, 386)
     whiten_inv = np.load(f"{filepath}/whitening_mat_inv.npy") # shape (384, 384)
+
+    print(f"Number of Spikes: {spike_times.shape}")
+    print(f"Number of Channels: {channel_map.shape}")
+    print(f"Channel Positions: {channel_positions.shape}")
+    print(f"Number of Templates: {templates.shape}")
 
     # raw_data = []
     # for i in range(384):
@@ -124,15 +132,40 @@ if __name__ == "__main__":
         for idx in raw_channel_idx:
             spike_time_by_channels[idx].append(spike_time)
 
-    #     task = []
-    #     for idx in raw_channel_idx:
-    #         task.append((idx, raw_data[idx, spike_time-30:spike_time+30], spike_time))
-    #     tasks.append(task)
-    # with Pool(processes=cpu_count() // 2) as pool:
-    #     list(
-    #         tqdm(pool.imap_unordered(plot_waveforms, tasks), total=len(tasks), desc="Plotting Waveforms", leave=False, dynamic_ncols=True)
-    #     )
+            #     task = []
+            #     for idx in raw_channel_idx:
+            #         task.append((idx, raw_data[idx, spike_time-30:spike_time+30], spike_time))
+            #     tasks.append(task)
+            # with Pool(processes=cpu_count() // 2) as pool:
+            #     list(
+            #         tqdm(pool.imap_unordered(plot_waveforms, tasks), total=len(tasks), desc="Plotting Waveforms", leave=False, dynamic_ncols=True)
+            #     )
 
+    counts = np.array([len(spike_time_by_channels[i]) for i in range(channel_map.shape[0])])
+    x = channel_positions[:, 0]
+    y = channel_positions[:, 1]
+
+    zero_mask = counts == 0
+    
+    fig, ax = plt.subplots(1, 2, figsize=(20, 12), sharey=True)
+
+    ax[0].scatter(counts[~zero_mask], y[~zero_mask], s=15, alpha=0.7, label="active channels")
+    ax[0].scatter(counts[zero_mask], y[zero_mask], s=25, color='red', marker="x", label="inactive channels")
+    ax[0].set_xlabel("Num of Spikes")
+    ax[0].set_ylabel("y-coord/depth (um)")
+    ax[0].legend(loc="best")
+    ax[0].grid(True, alpha=0.3)
+
+    sc = ax[1].scatter(x[~zero_mask], y[~zero_mask], c=counts[~zero_mask], cmap='viridis', s=25)
+    ax[1].scatter(x[zero_mask], y[zero_mask], color='red', marker='x', s=25, label='no spikes')
+    ax[1].set_xlabel("x-coord (um)")
+    ax[1].legend(loc="best")
+    plt.colorbar(sc, ax=ax[1], label="Num of Spikes")
+
+    plt.tight_layout()
+    plt.savefig("neuropixel_verification.jpg", dpi=600, bbox_inches='tight')
+
+    # save the spike time
     for i in tqdm(range(channel_map.shape[0])):
         to_save = np.array(spike_time_by_channels[i])
         if i == 0:

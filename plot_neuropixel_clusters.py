@@ -60,10 +60,13 @@ if __name__ == "__main__":
     #
     # Then we can run this code
     ############
-    filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
-    filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
+    # filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # ks_filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/ks"
+    filename = "AL031_2020-01-16_bank1_NatIm_g0_t0.imec0.ap.bin"
+    filepath = "./Neuropixel/AL031_2020-01-16/"
+    ks_filepath = "./Neuropixel/AL031_2020-01-16/ks4"
     complete_filename = filepath + filename
-    ks_filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/ks"
 
     SAVE_NEUROPIXEL = True
 

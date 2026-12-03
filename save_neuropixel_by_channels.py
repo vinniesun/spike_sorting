@@ -3,11 +3,13 @@ import os
 from tqdm import tqdm
 
 if __name__ == "__main__":
-    filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
-    filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
+    # filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    filename = "AL031_2020-01-16_bank1_NatIm_g0_t0.imec0.ap.bin"
+    filepath = "./Neuropixel/AL031_2020-01-16/"
     complete_filename = filepath + filename
 
-    save_dir = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/by_channels/"
+    save_dir = "./Neuropixel/AL031_2020-01-16/by_channels/"
     if not os.path.isdir(save_dir):
         os.makedirs(save_dir)
 
