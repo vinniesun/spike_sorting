@@ -3,6 +3,7 @@ import numpy as np
 from tqdm import tqdm
 from datetime import datetime
 
+from scipy.signal import find_peaks
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 from scipy.spatial.distance import cdist
@@ -19,7 +20,8 @@ def neo_labeling(raw_signal, neo_multiplier=80, gt_window=3, num_channels=384):
               np.hstack((neo, np.zeros((1))))[:-1]
           )
     thd = np.mean(neo) * neo_multiplier # shape: (384, 1)
-    
+    # print(f"Neo Thresholding Value: {thd}")
+
     # Original
     label = np.where(neo > thd)[0] # (300000)
 
@@ -30,13 +32,15 @@ def neo_labeling(raw_signal, neo_multiplier=80, gt_window=3, num_channels=384):
     # find the peak voltage at each block
     peak_indices = [block[np.argmax(np.abs(raw_signal[block]))] for block in blocks if block.size > 0]
     peak_voltage = raw_signal[peak_indices]
-
-    kept = []
-    for value in label:
-        if not kept or value - kept[-1] > 15:
-            kept.append(value)
+    label = np.array([block[0] for block in blocks if block.size > 0]) # take the first index of each block
     
-    label = np.array(kept)
+    # # remove instances within 15 index of each other
+    # kept = []
+    # for value in label:
+    #     if not kept or value - kept[-1] > 15:
+    #         kept.append(value)
+    
+    # label = np.array(kept)
     
     # New
     # spd_label = np.zeros_like(raw_signal)
@@ -49,26 +53,35 @@ def neo_labeling(raw_signal, neo_multiplier=80, gt_window=3, num_channels=384):
 
     return label, peak_voltage
 
-def abs_labeling(raw_signal, abs_threshold_multiplier=1.0):
+def abs_labeling(raw_signal, abs_threshold_multiplier=1.0, min_peak_distance=150):
     abs_threshold = 4 * np.median(np.abs(raw_signal) / 0.6745) * abs_threshold_multiplier
+    # print(f"Absolute Thresholding Value: {abs_threshold}")
 
-    label = np.where(raw_signal > abs_threshold)[0]
+    # Original Approach
+    # label = np.where(raw_signal > abs_threshold)[0]
     
-    # divide into contiguous blocks for each threshold crossing
-    split_at = np.flatnonzero(np.diff(label) != 1) + 1
-    blocks = np.split(label, split_at) if label.size else [] # return a list
+    # # divide into contiguous blocks for each threshold crossing
+    # split_at = np.flatnonzero(np.diff(label) != 1) + 1
+    # blocks = np.split(label, split_at) if label.size else [] # return a list
 
-    # find the peak voltage at each block
-    peak_indices = [block[np.argmax(np.abs(raw_signal[block]))] for block in blocks if block.size > 0]
-    peak_voltage = raw_signal[peak_indices]
+    # # find the peak voltage at each block
+    # peak_indices = [block[np.argmax(np.abs(raw_signal[block]))] for block in blocks if block.size > 0]
+    # peak_voltage = raw_signal[peak_indices]
+    # label = np.array([block[0] for block in blocks if block.size > 0]) # take the first index of each block
 
-    # remove instances within 15 index of each other
-    kept = []
-    for value in label:
-        if not kept or value - kept[-1] > 15:
-            kept.append(value)
+    # # # remove instances within 15 index of each other
+    # # kept = []
+    # # for value in label:
+    # #     if not kept or value - kept[-1] > 15:
+    # #         kept.append(value)
 
-    label = np.array(kept)
+    # # label = np.array(kept)
+
+    # New Approach
+    label, _ = find_peaks(
+        np.abs(raw_signal), height=abs_threshold, distance=min_peak_distance
+    )
+    peak_voltage = np.abs(raw_signal[label])
 
     return label, peak_voltage
 
@@ -80,7 +93,7 @@ def evaluate_timestamps(a, b, tolerance=15):
             tp += 1
             i += 1
             j += 1
-        elif b[i] < a[j]:
+        elif b[j] < a[i]:
             fp += 1
             j += 1
         else:
@@ -145,7 +158,7 @@ def deduplicate(times, raw_chans, scores, channel_map, channel_pos,
     t, ch, row, score = times[order], raw_chans[order], rows[order], scores[order]
 
     dt = int(fs * max_dt_ms / 1000)
-    nearby = cdist(channel_pos, channel_pos) <= max_dist_um
+    nearby = cdist(channel_pos, channel_pos) <= max_dist_um # remove spatial constraint
     lo = np.searchsorted(t, t - dt, side="left")
     hi = np.searchsorted(t, t + dt, side="right")
 
@@ -156,8 +169,11 @@ def deduplicate(times, raw_chans, scores, channel_map, channel_pos,
         if suppressed[i]:
             continue
         keep[i] = True
+        # spatial constraint: only suppress events on nearby channels
         sl = slice(lo[i], hi[i])
         suppressed[sl] |= nearby[row[i], row[sl]]
+        # # time constraint only
+        # suppressed[lo[i]:hi[i]] = True
 
     return t[keep], ch[keep], channel_pos[row[keep]], score[keep]
 
@@ -179,6 +195,8 @@ def match_events(ks_times, det_times, fs=30_000, max_dt_ms=0.5,
     sorted_det = dtimes[order]
     lo = np.searchsorted(sorted_det, kt - dt, side="left")
     hi = np.searchsorted(sorted_det, kt + dt, side="right")
+    # lo = np.searchsorted(sorted_det, kt, side="left")
+    # hi = np.searchsorted(sorted_det, kt + 2*dt, side="right")
 
     # Sparse graph: Kilosort events are rows, detector events are columns.
     indptr = [0]
@@ -210,6 +228,7 @@ def match_events(ks_times, det_times, fs=30_000, max_dt_ms=0.5,
         "TP": tp,
         "FP": fp,
         "FN": fn,
+        "accuracy": tp / (tp + fp + fn) if tp + fp + fn else np.nan,
         "precision": tp / dtimes.size if dtimes.size else np.nan,
         "recall": tp / kt.size if kt.size else np.nan,
         "f1": 2 * tp / (kt.size + dtimes.size) if kt.size + dtimes.size else np.nan,
@@ -235,28 +254,34 @@ if __name__ == "__main__":
     num_rows = 385
     num_channels = 384
     window_size = 200
+    max_dt_ms = 0.5
+    max_dist_um = 100.0
+    neo_multiplier = 80
+    abs_multiplier = 1.0
     algo_used = "ABS" # "NEO" or "ABS"
     print(f"Using {algo_used} for Comparison with Kilosort4")
     
     total_samples = int(window_size * sampling_rate)
 
     raw_datas = []
-    for i in range(num_channels):
+    for i in tqdm(range(num_channels), desc="Loading Raw Data"):
         raw_data = np.array(np.load(f"{filepath}raw_data_filtered_channel_{i}.npy"))
         raw_datas.append(raw_data)
-    raw_datas = np.array(raw_datas)
+    # raw_datas = np.array(raw_datas) # Takes way too long and too much memory!
     channel_map = np.load(f"{ks_filepath}/channel_map.npy")
-    spike_times = np.load(f"{filepath}/spike_times.npy")
+    channel_pos = np.load(f"{ks_filepath}/channel_positions.npy") # shape (384, 2)
+    spike_times = np.load(f"{ks_filepath}/spike_times.npy")
     spike_times = spike_times[spike_times < total_samples]
 
-    print(f"Sanity Check. spike_times shape: {spike_times.shape}, channel_map shape: {channel_map.shape}")
+    # print(f"Sanity Check. spike_times shape: {spike_times.shape}, channel_map shape: {channel_map.shape}")
+    # print(f"Channel positions shape: {channel_pos.shape}")
 
     complete_timestamps, complete_peak_voltages = [], []
-    for i in range(num_channels):
+    for i in tqdm(range(num_channels), desc="Processing Channels for Spike Detection"):
         if algo_used == "NEO":
-            algo_timestamps, peak_voltage = neo_labeling(raw_datas[i], neo_multiplier=80)
+            algo_timestamps, peak_voltage = neo_labeling(raw_datas[i], neo_multiplier=neo_multiplier)
         elif algo_used == "ABS":
-            algo_timestamps, peak_voltage = abs_labeling(raw_datas[i], abs_threshold_multiplier=1.0)
+            algo_timestamps, peak_voltage = abs_labeling(raw_datas[i], abs_threshold_multiplier=abs_multiplier)
         else:
             raise ValueError("Invalid algo_used. Choose either 'NEO' or 'ABS'.")
 
@@ -264,11 +289,14 @@ if __name__ == "__main__":
         complete_peak_voltages.append(peak_voltage)
 
     t, raw_ch, score = flatten_detector(complete_timestamps, complete_peak_voltages, detector_raw_ids=channel_map)
+    print(f"Pre deduplication, we have {t.shape} detected spikes")
+    detection_idx, detection_ch, det_xy, det_score = deduplicate(
+        t, raw_ch, score, channel_map, channel_pos, max_dt_ms=max_dt_ms, max_dist_um=max_dist_um
+    )
+    print(f"Post dedepulication, we have {detection_idx.shape} detected spikes. GT has {spike_times.shape} spikes")
+    metrics, pairs = match_events(spike_times, detection_idx, max_dt_ms=max_dt_ms, max_dist_um=max_dist_um, ks_xy=None, det_xy=None)
 
-    detection_idx, detection_ch, det_xy, det_score = deduplicate()
-    metrics, pairs = match_events(spike_times, detection_idx)
-
-    print(f"Metrics: {metrics}")
+    print(*(f"{k}: {v}" for k, v in metrics.items()), sep="\n")
 
     # for i in range(num_channels):
     #     tp, fp, fn = evaluate_timestamps(gt_spike_times[i], algo_timestamps)

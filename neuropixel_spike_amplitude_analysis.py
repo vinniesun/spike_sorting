@@ -36,8 +36,11 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
 
-    filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
-    filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
+    # filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    filename = "AL031_2020-01-16_bank1_NatIm_g0_t0.imec0.ap.bin"
+    filepath = "./Neuropixel/AL031_2020-01-16/"
+    ks_filepath = "./Neuropixel/AL031_2020-01-16/ks4"
     complete_filename = filepath + filename
 
     sampling_rate = args.sampling_rate

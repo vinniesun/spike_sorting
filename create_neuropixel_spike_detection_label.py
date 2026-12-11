@@ -115,7 +115,7 @@ if __name__ == "__main__":
     total_samples = 200 * 30000
     spike_times = spike_times[spike_times < total_samples]
 
-    top_k = 4
+    top_k = 1
     templates_unwhitened = templates @ whiten_inv
     ptp = np.ptp(templates_unwhitened, axis=1)
     top_cols = np.argsort(ptp, axis=1)[:, -top_k:][:, ::-1]
