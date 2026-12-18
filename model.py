@@ -1060,7 +1060,7 @@ class Conv1DLSTMAE(nn.Module):
         kernel_size: int,
         kernel_stride: int,
         padding: int=0,
-        version: int=3
+        version: int=2
     ):
         super().__init__()
 

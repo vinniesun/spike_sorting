@@ -147,7 +147,7 @@ def flatten_detector(times_by_channel, scores_by_channel, detector_raw_ids=None)
     return np.concatenate(times), np.concatenate(chans), np.concatenate(scores)
 
 def deduplicate(times, raw_chans, scores, channel_map, channel_pos,
-                fs=30_000, max_dt_ms=0.4, max_dist_um=50.0):
+                fs=30_000, max_dt_ms=0.5, max_dist_um=50.0):
     """Greedy NMS; return retained times, raw channels, positions, and scores."""
     channel_map = np.asarray(channel_map).reshape(-1)
     channel_pos = np.asarray(channel_pos)
@@ -258,7 +258,16 @@ if __name__ == "__main__":
         os.makedirs(TRAINING_LOG_PATH)
     TRAINING_LOG_NAME = f"{TRAINING_LOG_PATH}/training_log_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.txt"
     DETECTION_IDX = f"Neuropixel_Spike_Detection_IDX.txt"
-    
+    CHANNEL_SNR_FILE = "Neuropixel_SNRs.txt"
+
+    PREDEDUDPLICATION_FOLDER = "./Before_Deduplication/"
+    POSTDEDUPLICATION_FOLDER = "./After_Deduplication/"
+
+    if not os.path.exists(PREDEDUDPLICATION_FOLDER):
+        os.makedirs(PREDEDUDPLICATION_FOLDER)
+    if not os.path.exists(POSTDEDUPLICATION_FOLDER):
+        os.makedirs(POSTDEDUPLICATION_FOLDER)
+
     SEED = args.seed # 1337, 5673, 1234
     random.seed(SEED)
     np.random.seed(SEED)
@@ -283,10 +292,10 @@ if __name__ == "__main__":
     algo_used = "kilosort" # "NEO" or "ABS" or "kilosort"
     print(f"Using {algo_used} for Comparison with dv-based Spike Detection")
 
-    lif_threshold_multiplier = 2
+    lif_threshold_multiplier = 5
     lif_tau_multiplier = 1
     examine_window_size = 10 # 0.33ms
-    spike_detection_threshold = 4
+    spike_detection_threshold = 2
     R = 5
     
     total_samples = int(window_size * sampling_rate)
@@ -304,6 +313,14 @@ if __name__ == "__main__":
     spike_amplitudes = np.array(spike_amplitudes)
     # spike_amplitude = spike_amplitudes[args.chosen_channel] / 1e3 # shift from mV to V
 
+    channel_snrs = []
+    with open(CHANNEL_SNR_FILE, "r") as f:
+        lines = f.readlines()
+    for line in lines:
+        _, snr = line.split(":")
+        channel_snrs.append(float(snr))
+    channel_snrs = np.array(channel_snrs)
+
     raw_datas = []
     for i in tqdm(range(num_channels), desc="Loading Raw Data"):
         raw_data = np.array(np.load(f"{filepath}raw_data_filtered_channel_{i}.npy"))
@@ -316,6 +333,7 @@ if __name__ == "__main__":
 
     label_timestamps, label_peak_voltages = [], []
     dv_detected_spike_times, dv_detected_event_density = [], []
+    dm_spike_train = [] # add dm spike train
     for i in tqdm(range(num_channels), desc="Processing Channels for Spike Detection"):
         if algo_used == "NEO":
             algo_timestamps, peak_voltage = neo_labeling(raw_datas[i], neo_multiplier=neo_multiplier)
@@ -331,6 +349,16 @@ if __name__ == "__main__":
             label_peak_voltages.append(peak_voltage)
     
         lif_tau = lif_tau_multiplier * (1 / sampling_rate)
+        # current_snr = channel_snrs[i]
+        # if current_snr <= 16:
+        #     lif_threshold_multiplier = 4
+        #     spike_detection_threshold = 3
+        # elif current_snr > 16 and current_snr <= 20:
+        #     lif_threshold_multiplier = 5
+        #     spike_detection_threshold = 3
+        # elif current_snr > 20:
+        #     lif_threshold_multiplier = 6
+        #     spike_detection_threshold = 4
         lif_threshold = spike_amplitudes[i] * lif_threshold_multiplier
 
         dv_u_hist, spike_train, dv_time_lif = dv_to_lif_spike_gen(
@@ -342,18 +370,6 @@ if __name__ == "__main__":
             reset_mechanism=reset_mechanism
         )
 
-        # i, k = examine_window_size, 0
-        # detected_time, event_density = [], []
-        # while i <= spike_train.shape[0]:
-        #     count = np.count_nonzero(spike_train[i-examine_window_size:i])
-        #     ap_detected =  (count > spike_detection_threshold)
-
-        #     if ap_detected:
-        #         detected_time.append(i-1)
-        #         event_density.append(count)
-        #         i += skip_forward_window_size # skip forward by 0.5ms to avoid multi-counting the same AP
-        #     else: # everywhere else
-        #         i += 1
         kernel = np.ones(examine_window_size, dtype=int)
         counts = np.convolve((spike_train != 0).astype(int), kernel, mode='full')[:len(spike_train)]
         initial_detected_time = np.where(counts > spike_detection_threshold)[0]
@@ -361,16 +377,18 @@ if __name__ == "__main__":
         starts = initial_detected_time[np.r_[0, np.flatnonzero(np.diff(initial_detected_time) != 1) + 1]] if initial_detected_time.size else initial_detected_time
         kept = []
         for x in starts:
+            if x < 30:
+                continue
             if not kept or x - kept[-1] > skip_forward_window_size:
                 kept.append(x)
         detected_time = np.array(kept, dtype=int)
         event_density = counts[detected_time]
-        # print(f"channel {i}: initial detected time: {initial_detected_time}")
-        # print(f"channel {i}: starts: {starts}")
-        # print(f"Channel {i}: Detected {detected_time.shape} spikes by DV-based spike detection")
 
         dv_detected_spike_times.append(detected_time)
         dv_detected_event_density.append(event_density)
+
+        np.save(f"{PREDEDUDPLICATION_FOLDER}spike_time_channel_{i}.npy", detected_time)
+        np.save(f"{PREDEDUDPLICATION_FOLDER}spike_event_density_channel_{i}.npy", event_density)
 
     if algo_used == "ABS" or algo_used == "NEO":
         t_label, raw_ch_label, score_label = flatten_detector(label_timestamps, label_peak_voltages, detector_raw_ids=channel_map)
@@ -392,6 +410,8 @@ if __name__ == "__main__":
         detection_idx_dv, detection_ch_dv, det_xy_dv, det_score_dv = deduplicate(
             t_dv, raw_ch_dv, score_dv, channel_map, channel_pos, max_dt_ms=max_dt_ms, max_dist_um=max_dist_um
         )
+        np.save(f"{POSTDEDUPLICATION_FOLDER}dv_detected_spike_times.npy", detection_idx_dv)
+        np.save(f"{POSTDEDUPLICATION_FOLDER}dv_detected_channels.npy", detection_ch_dv)
         metrics, pairs = match_events(spike_times, detection_idx_dv, max_dt_ms=max_dt_ms, max_dist_um=max_dist_um, ks_xy=None, det_xy=None)
 
     print(*(f"{k}: {v}" for k, v in metrics.items()), sep="\n")

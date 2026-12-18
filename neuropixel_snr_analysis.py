@@ -24,7 +24,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Spike Detection on Neuropixel")
     parser.add_argument("--seed", type=int, default=1234, help="Random seed") # 1337, 5673, 1234
     parser.add_argument("--sampling_rate", type=int, default=30000, help="Sampling rate for Neuropixel Dataset")
-    parser.add_argument("--window_size", type=int, default=240, help="Window size for Neuropixel Dataset in seconds")
+    parser.add_argument("--window_size", type=int, default=200, help="Window size for Neuropixel Dataset in seconds")
     parser.add_argument("--label_window_size", type=int, default=3, help="Window size for labeling spikes")
     parser.add_argument("--lif_threshold", type=float, default=0.1, help="LIF threshold for spike detection")
     parser.add_argument("--lif_tau", type=int, default=1, help="LIF tau for spike detection")
@@ -35,20 +35,23 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
 
-    filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
-    filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    # filename = "AL036_2020-03-11_stripe240_NatIm_g0_t0.imec0.ap.bin"
+    # filepath = "./Neuropixel/AL036_2020-03-11/AL036_2020-03-11/"
+    filename = "AL031_2020-01-16_bank1_NatIm_g0_t0.imec0.ap.bin"
+    filepath = "./Neuropixel/AL031_2020-01-16/"
+    ks_filepath = "./Neuropixel/AL031_2020-01-16/ks4"
     complete_filename = filepath + filename
 
     sampling_rate = args.sampling_rate
     sampling_interval = 1 / sampling_rate
     num_rows = 385
     num_channels = 384
-    window_size = args.window_size # 240 seconds worth of data
+    window_size = 60 # 60 seconds worth of data
 
     raw_data = []
     for i in range(num_channels):
         raw_data_channel = np.load(f"{filepath}raw_data_filtered_channel_{i}.npy")
-        raw_data.append(raw_data_channel)
+        raw_data.append(raw_data_channel[:int(sampling_rate * 60)])
     raw_data = np.array(raw_data)
     raw_data /= 1e3 # shift from mV to V
 
@@ -89,5 +92,5 @@ if __name__ == "__main__":
         sig_intensity = np.mean(np.array(p2p))
         snr = 20 * np.log10(sig_intensity / noise_intensity)
 
-        with open(f"Neuropixel_SNRs.txt", "a") as f:
-            f.write(f"Channel {i}: SNR = {snr:.2f} dB\n")
+        with open("Neuropixel_SNRs.txt", "a") as f:
+            f.write(f"{i}:{snr:.4f}\n")
