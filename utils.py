@@ -84,8 +84,8 @@ def generate_event_stream_dm(input_signal, on_threshold, off_threshold, bin_widt
 
     return np.array(event_stream).squeeze(axis=1)
 
-def generate_event_stream_lif(filtered_signal, time_step, uth, lif_tau, if_reconstruct=False):
-    spike_lif, time_lif, u_lif = lif_neuron(filtered_signal.T, time_step, uth, lif_tau)
+def generate_event_stream_lif(filtered_signal, time_step, uth, lif_tau, R, if_reconstruct=False):
+    spike_lif, time_lif, u_lif = lif_neuron(filtered_signal.T, time_step, R, uth, lif_tau)
 
     on_counts = np.zeros(filtered_signal.T.size)
     off_counts = np.zeros(filtered_signal.T.size)

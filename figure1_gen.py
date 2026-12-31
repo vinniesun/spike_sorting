@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import torch
 
 from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans
 from torch.utils.data import DataLoader
 
 from model import Conv1DLSTMAE
@@ -149,6 +150,55 @@ def fig1g(pca_result, labels_for_pca):
     plt.tight_layout()
     plt.savefig("final_figures/fig1g_pca.jpg", dpi=600)
     plt.savefig("final_figures/fig1g_pca.eps", format="eps")
+    plt.close()
+
+def fig8(kmeans, pca_result, labels_for_pca):
+    colours = ['blue', 'green', 'red']
+    
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    for i in range(len(spike_classes)):
+        mask = labels_for_pca == i
+        ax.scatter(pca_result[mask, 0], pca_result[mask, 1], color=colours[i])
+
+    centroids = kmeans.cluster_centers_
+    ax.scatter(centroids[:, 0], centroids[:, 1], color='black', marker='*', s=100, label='Centroids')
+
+    ax.legend(loc='upper right', fontsize=14)
+    ax.set_xlabel("Feature 1", fontsize=axis_font_size)
+    ax.set_ylabel("Feature 2", fontsize=axis_font_size)
+    
+    ax.set_xticks([])
+    ax.set_yticks([])
+    
+    # Hide all spines
+    ax.spines[:].set_visible(False)
+    
+    # Get current axis limits
+    xmin, xmax = ax.get_xlim()
+    ymin, ymax = ax.get_ylim()
+    
+    # Arrow styling
+    arrowprops = dict(
+        arrowstyle='-|>',
+        color='black',
+        lw=1.5,
+        mutation_scale=15,
+        shrinkA=0,
+        shrinkB=0
+    )
+    
+    # X-axis arrow
+    ax.annotate('', xy=(xmax, ymin), xytext=(xmin, ymin),
+                arrowprops=arrowprops)
+    
+    # Y-axis arrow
+    ax.annotate('', xy=(xmin, ymax), xytext=(xmin, ymin),
+                arrowprops=arrowprops)
+    
+    plt.tight_layout()
+    plt.savefig("final_figures/fig8.jpg", dpi=600)
+    plt.savefig("final_figures/fig8.eps", format="eps")
     plt.close()
 
 if __name__ == "__main__":
@@ -305,3 +355,8 @@ if __name__ == "__main__":
 
             fig1f(pca_result, labels_for_pca)
             fig1g(pca_result, labels_for_pca)
+
+            kmeans = KMeans(n_clusters=len(spike_classes), random_state=0)
+            kmeans.fit(pca_result)
+
+            fig8(kmeans, pca_result, labels_for_pca)
